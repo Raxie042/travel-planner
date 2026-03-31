@@ -1,0 +1,9 @@
+{
+  "typescript.tsserver.experimental.enableProjectDiagnostics": false,
+  "search.exclude": {
+    "**/node_modules": true
+  },
+  "problems.exclude": {
+    "**/node_modules/**": true
+  }
+}
