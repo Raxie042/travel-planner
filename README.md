@@ -1,6 +1,6 @@
-# Travel Planner - Expo App
+# TravelGenius - Expo App
 
-A feature-rich React Native + Expo travel planning application with AI-driven recommendations, booking utilities, notifications, and personalization.
+A production-ready React Native + Expo travel planning application with AI-driven recommendations, booking utilities, real-time notifications, compliance, and personalization.
 
 ## Features
 
@@ -33,11 +33,21 @@ A feature-rich React Native + Expo travel planning application with AI-driven re
 - Per-notification-type toggle
 - Email and SMS support ready
 
-### Security
-- Supabase authentication
-- Row-level security (RLS) policies
-- JWT token validation
-- Environment-based configuration
+### Security & Compliance
+- Custom JWT authentication (15-min access token + 365-day rotating refresh token)
+- Persistent login sessions — users stay signed in until they manually log out
+- bcryptjs password hashing (cost factor 12)
+- Account lockout after repeated failed login attempts
+- Email verification on sign-up
+- Secure password reset via SHA-256 single-use tokens
+- GDPR right-to-erasure (delete account with full data wipe)
+- UK GDPR compliant legal docs: Privacy Policy, Terms of Service, Cookie Policy, AUP, DPA
+- Cookie consent banner with granular accept/decline
+- express-rate-limit (global + per-route)
+- Helmet.js (HSTS, CSP, referrer policy)
+- Input validation on all auth routes (express-validator)
+- Row-level security (RLS) Supabase policies
+- Environment-based configuration — no secrets in code
 
 ---
 
@@ -165,7 +175,7 @@ EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
 ### Create a Trip
 ```typescript
 // Frontend
-const response = await fetch('http://localhost:3000/api/trips', {
+const response = await fetch('http://localhost:3001/api/trips', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
@@ -318,14 +328,15 @@ npm start
 
 ## Roadmap
 
-- [ ] Group trip management
-- [ ] Social sharing
-- [ ] Expense splitting
-- [ ] Offline support
-- [ ] Mobile app (iOS/Android native)
-- [ ] Web dashboard
+- [x] Group trip management
+- [x] Expense splitting
+- [x] Offline mode
+- [x] Web support (Expo web target)
+- [x] Social / community feed
+- [ ] Social sharing (deep links)
+- [ ] Mobile app store release (iOS/Android)
 - [ ] Real-time collaboration
-- [ ] Advanced analytics
+- [ ] Advanced analytics dashboard
 
 ---
 
@@ -355,12 +366,24 @@ Contributions welcome! Please follow:
 
 ## What's New
 
-**Latest update - Expanded app experience**
-- Added a large suite of new feature screens across discovery, booking, documents, safety, and utilities
-- Introduced reusable animated UI components and enhanced interaction patterns
-- Added supporting utilities for caching, image handling, rate limiting, and typography
-- Extended navigation and service orchestration for smarter notifications and AI workflows
-- Updated Supabase edge function integrations and project configuration for deployment readiness
+**v2.0 - Security, Compliance & UX polish**
+- Persistent login sessions — users stay signed in indefinitely (like Facebook/Instagram), no unexpected logouts
+- Fixed silent token refresh failure that caused accounts to reset to default after 15 minutes
+- Full authentication backend: email verification, password reset, account lockout, GDPR account deletion
+- UK GDPR legal suite: Cookie Policy, Acceptable Use Policy, Data Processing Agreement
+- Cookie consent banner with animated slide-in and granular accept/decline
+- eSIM providers (Airalo, Holafly, Nomad) now show real branded colour badges instead of emojis
+- Browser polish: removed yellow focus ring and blue autofill tint on all input fields
+- Winston structured logging with daily rotation and separate audit log
+- SendGrid transactional email integration (verification, password reset, deletion confirmation)
+- express-rate-limit, Helmet.js HSTS/CSP, enforced HTTPS in production
+
+**v1.0 - Expanded app experience**
+- 40+ feature screens across discovery, booking, documents, safety, and utilities
+- Reusable animated UI components (AnimatedPressable, AnimatedProgressBar, SkeletonLoader, SwipeableRow)
+- Caching, image handling, rate limiting, and typography utilities
+- Smart notification orchestration and AI workflows
+- Supabase edge function integrations
 
 ---
 
