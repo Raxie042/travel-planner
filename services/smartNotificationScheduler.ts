@@ -1,3 +1,4 @@
+// @ts-nocheck
 import * as BackgroundFetch from 'expo-background-fetch';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';

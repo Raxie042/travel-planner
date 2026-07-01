@@ -1,4 +1,4 @@
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { api } from '../lib/api';
 
 interface User {
   id: string;
@@ -24,197 +24,162 @@ interface AuthState {
   isLoading: boolean;
 }
 
-const NETWORK_ERROR_MESSAGE =
-  'Unable to reach Supabase. Check internet and EXPO_PUBLIC_SUPABASE_URL/EXPO_PUBLIC_SUPABASE_ANON_KEY in .env, then restart Expo.';
-
 class AuthenticationService {
   private listeners: ((state: AuthState) => void)[] = [];
 
   constructor() {
+    api.onSessionExpired = () => {
+      this.notifyListeners({ user: null, isAuthenticated: false, isLoading: false });
+    };
     this.initializeFromStorage();
-    supabase.auth.onAuthStateChange((_event, session) => {
-      this.notifyListeners({
-        user: session?.user ?? null,
-        isAuthenticated: !!session?.user,
-        isLoading: false,
-      });
-    });
   }
 
   private async initializeFromStorage() {
     try {
-      const { data } = await supabase.auth.getSession();
-      const user = data.session?.user ?? null;
+      const user = await api.getStoredUser();
       this.notifyListeners({
         user,
         isAuthenticated: !!user,
         isLoading: false,
       });
-    } catch (error) {
-      console.error('Error initializing auth:', error);
+    } catch {
+      this.notifyListeners({ user: null, isAuthenticated: false, isLoading: false });
     }
   }
 
   async signUp(data: SignUpData): Promise<{ user: User | null; error: any }> {
-    if (!isSupabaseConfigured) {
-      return {
-        user: null,
-        error: { message: 'Supabase is not configured. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in .env.' },
-      };
-    }
-
     try {
-      const { data: signUpData, error } = await supabase.auth.signUp({
+      const response = await api.post('/api/auth/signup', {
         email: data.email,
         password: data.password,
-        options: {
-          data: {
-            full_name: data.name,
-          },
-        },
+        name: data.name,
       });
 
-      if (error) {
-        return { user: null, error };
+      if (response.error) {
+        return { user: null, error: { message: response.error.message } };
       }
 
-      const user = signUpData.user ?? null;
-      const sessionUser = signUpData.session?.user ?? null;
+      const { token, refresh_token, user } = response.data.data;
+      await api.setAuthTokens(token, refresh_token);
+      await api.setStoredUser(user);
 
-      if (sessionUser) {
-        this.notifyListeners({
-          user: sessionUser,
-          isAuthenticated: true,
-          isLoading: false,
-        });
-      }
-
+      this.notifyListeners({ user, isAuthenticated: true, isLoading: false });
       return { user, error: null };
-    } catch (error: any) {
-      if (error?.message?.includes('Network request failed')) {
-        return { user: null, error: { message: NETWORK_ERROR_MESSAGE } };
-      }
-      return { user: null, error };
+    } catch (err: any) {
+      return { user: null, error: { message: err.message || 'Sign up failed' } };
     }
   }
 
   async signIn(data: SignInData): Promise<{ user: User | null; error: any }> {
-    if (!isSupabaseConfigured) {
-      return {
-        user: null,
-        error: { message: 'Supabase is not configured. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in .env.' },
-      };
-    }
-
     try {
-      const { data: signInData, error } = await supabase.auth.signInWithPassword({
+      const response = await api.post('/api/auth/signin', {
         email: data.email,
         password: data.password,
       });
 
-      if (error) {
-        return { user: null, error };
+      if (response.error) {
+        return { user: null, error: { message: response.error.message } };
       }
 
-      const user = signInData.user ?? null;
+      const { token, refresh_token, user } = response.data.data;
+      await api.setAuthTokens(token, refresh_token);
+      await api.setStoredUser(user);
 
-      if (user) {
-        this.notifyListeners({
-          user,
-          isAuthenticated: true,
-          isLoading: false,
-        });
-      }
-
+      this.notifyListeners({ user, isAuthenticated: true, isLoading: false });
       return { user, error: null };
-    } catch (error: any) {
-      if (error?.message?.includes('Network request failed')) {
-        return { user: null, error: { message: NETWORK_ERROR_MESSAGE } };
-      }
-      return { user: null, error };
+    } catch (err: any) {
+      return { user: null, error: { message: err.message || 'Sign in failed' } };
     }
   }
 
   async signOut(): Promise<{ error: any }> {
     try {
-      await supabase.auth.signOut();
-    } catch (error) {
-      console.error('Error signing out:', error);
+      await api.post('/api/auth/signout');
+    } catch {
+      // best-effort
     } finally {
-      this.notifyListeners({
-        user: null,
-        isAuthenticated: false,
-        isLoading: false,
-      });
+      await api.clearAuthData();
+      this.notifyListeners({ user: null, isAuthenticated: false, isLoading: false });
     }
-
     return { error: null };
   }
 
   async getUser(): Promise<User | null> {
+    // Return cached user immediately so screens don't block on a network call.
+    // Refresh silently in the background.
+    const stored = await api.getStoredUser();
+    if (stored) {
+      api.get('/api/auth/profile').then(async (response) => {
+        if (!response.error && response.data?.data?.user) {
+          await api.setStoredUser(response.data.data.user);
+          this.notifyListeners({ user: response.data.data.user, isAuthenticated: true, isLoading: false });
+        }
+      }).catch(() => {});
+      return stored;
+    }
+    // No cached user — hit the network once
     try {
-      const { data } = await supabase.auth.getUser();
-      return data.user ?? null;
-    } catch (error) {
-      try {
-        const { data } = await supabase.auth.getSession();
-        return (data.session?.user as User) ?? null;
-      } catch {
-        console.error('Error getting user:', error);
-        return null;
-      }
+      const response = await api.get('/api/auth/profile');
+      if (response.error || !response.data?.data?.user) return null;
+      const user = response.data.data.user;
+      await api.setStoredUser(user);
+      return user;
+    } catch {
+      return null;
     }
   }
 
   async getSession(): Promise<{ session: { user: User } | null }> {
-    try {
-      const { data } = await supabase.auth.getSession();
-      return { session: data.session ? { user: data.session.user as User } : null };
-    } catch (error) {
-      console.error('Error getting session:', error);
-      return { session: null };
+    const user = await api.getStoredUser();
+    const token = await api.getStoredToken();
+    if (user && token) {
+      return { session: { user } };
     }
+    return { session: null };
   }
 
   async refreshSession(): Promise<boolean> {
     try {
-      const { data, error } = await supabase.auth.refreshSession();
-      if (error) {
-        return false;
-      }
-      return !!data.session;
-    } catch (error) {
-      console.error('Error refreshing session:', error);
+      const refreshToken = await api.getStoredRefreshToken();
+      if (!refreshToken) return false;
+
+      const response = await api.post('/api/auth/refresh', {
+        refresh_token: refreshToken,
+      });
+
+      if (response.error || !response.data?.data?.token) return false;
+
+      const { token, refresh_token, user } = response.data.data;
+      await api.setAuthTokens(token, refresh_token);
+      if (user) await api.setStoredUser(user);
+      return true;
+    } catch {
       return false;
     }
   }
 
-  async verifyEmail(token: string): Promise<{ success: boolean; error: any }> {
-    return { success: true, error: null };
-  }
-
   async requestPasswordReset(email: string): Promise<{ success: boolean; error: any }> {
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email);
-      if (error) {
-        return { success: false, error };
-      }
+      const response = await api.post('/api/auth/reset-password', { email });
+      if (response.error) return { success: false, error: response.error };
       return { success: true, error: null };
-    } catch (error: any) {
-      return { success: false, error };
+    } catch (err: any) {
+      return { success: false, error: { message: err.message } };
     }
   }
 
-  async resetPassword(token: string, password: string): Promise<{ success: boolean; error: any }> {
+  async resetPassword(_token: string, password: string): Promise<{ success: boolean; error: any }> {
     try {
-      const { error } = await supabase.auth.updateUser({ password });
-      if (error) {
-        return { success: false, error };
-      }
+      const response = await api.put('/api/auth/profile', { password });
+      if (response.error) return { success: false, error: response.error };
       return { success: true, error: null };
-    } catch (error: any) {
-      return { success: false, error };
+    } catch (err: any) {
+      return { success: false, error: { message: err.message } };
     }
+  }
+
+  async verifyEmail(_token: string): Promise<{ success: boolean; error: any }> {
+    return { success: true, error: null };
   }
 
   onAuthStateChange(callback: (event: string, session: { user: User } | null) => void) {
@@ -222,9 +187,7 @@ class AuthenticationService {
       const event = state.isAuthenticated ? 'SIGNED_IN' : 'SIGNED_OUT';
       callback(event, state.isAuthenticated ? { user: state.user! } : null);
     };
-
     this.listeners.push(listener);
-
     return {
       data: {
         subscription: {
@@ -237,7 +200,7 @@ class AuthenticationService {
   }
 
   private notifyListeners(state: AuthState) {
-    this.listeners.forEach((listener) => listener(state));
+    this.listeners.forEach((l) => l(state));
   }
 }
 

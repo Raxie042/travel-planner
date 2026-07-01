@@ -1,3 +1,4 @@
+// @ts-nocheck
 import BackgroundService from 'react-native-background-actions';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';

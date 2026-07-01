@@ -1,19 +1,4 @@
-let openai: any = null;
-const OPENAI_KEY = process.env.EXPO_PUBLIC_OPENAI_API_KEY;
-const INVALID_KEY = !OPENAI_KEY || OPENAI_KEY.includes('sk-your-');
-if (!INVALID_KEY) {
-  try {
-    // Dynamically require to avoid bundler/runtime issues when key is missing
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const OpenAI = require('openai').default || require('openai');
-    openai = new OpenAI({ apiKey: OPENAI_KEY, dangerouslyAllowBrowser: true });
-  } catch (err) {
-    console.warn('OpenAI client could not be initialized:', err);
-    openai = null;
-  }
-} else {
-  console.warn('OpenAI API key missing or placeholder; AI features disabled on device.');
-}
+import { api } from '../lib/api';
 
 export interface TripAnalysis {
   destination: string;
@@ -32,134 +17,56 @@ export interface TripAnalysis {
 
 export const analyzeTripRequest = async (description: string): Promise<TripAnalysis> => {
   try {
-    if (!openai) {
-      throw new Error('OpenAI client not configured');
-    }
-
-    const completion = await openai.chat.completions.create({
-      model: 'gpt-3.5-turbo',
-      messages: [
-        {
-          role: 'system',
-          content: `You are a travel expert AI. Extract trip details from user descriptions.
-          Return JSON with: destination, tripType (family/romantic/business/solo/friends), 
-          duration (nights), travelers (number), budget (min,max,currency), mustHave (array), 
-          preferred (array), style (string).`
-        },
-        {
-          role: 'user',
-          content: description
-        }
-      ],
-      temperature: 0.3,
-    });
-
-    const content = completion.choices[0].message.content;
-    if (!content) throw new Error('No response from AI');
-    
-    const parsed = JSON.parse(content);
-    return parsed;
-  } catch (error: any) {
-    if (error?.status === 429 || error?.response?.status === 429) {
-      console.warn('OpenAI quota exceeded. Falling back to mock analysis.');
-    } else {
-      console.error('AI Analysis Error:', error);
-    }
-    // Return mock data if AI fails
-    return {
-      destination: 'Paris, France',
-      tripType: 'romantic',
-      duration: 7,
-      travelers: 2,
-      budget: { min: 200, max: 400, currency: 'USD' },
-      mustHave: ['WiFi', 'Central location', 'Comfortable bed'],
-      preferred: ['Breakfast included', 'City view', 'Bathtub'],
-      style: 'Luxury urban getaway'
-    };
+    const res = await api.post('/api/ai/analyze', { description });
+    if (res.data?.data?.analysis) return res.data.data.analysis;
+    throw new Error('No analysis returned');
+  } catch {
+    return defaultAnalysis();
   }
 };
 
 export const generatePropertyRecommendations = async (
   analysis: TripAnalysis,
-  count: number = 10
+  count = 10,
 ): Promise<any[]> => {
   try {
-    if (!openai) {
-      throw new Error('OpenAI client not configured');
-    }
-
-    const prompt = `As a travel expert, suggest ${count} accommodation options for:
-    Destination: ${analysis.destination}
-    Trip type: ${analysis.tripType}
-    Travelers: ${analysis.travelers}
-    Budget: $${analysis.budget.min}-$${analysis.budget.max}/night
-    Must have: ${analysis.mustHave.join(', ')}
-    Style: ${analysis.style}
-
-    Return JSON array of properties with: id, title, description, location, price, rating, 
-    amenities (array), image (URL), matchScore (0-100), source (airbnb/booking/vrbo/hotel).`;
-
-    const completion = await openai.chat.completions.create({
-      model: 'gpt-3.5-turbo',
-      messages: [{ role: 'user', content: prompt }],
-      temperature: 0.5,
-    });
-
-    const content = completion.choices[0].message.content;
-    if (!content) throw new Error('No response from AI');
-    
-    return JSON.parse(content);
-  } catch (error: any) {
-    if (error?.status === 429 || error?.response?.status === 429) {
-      console.warn('OpenAI quota exceeded. Falling back to mock recommendations.');
-    } else {
-      console.error('AI Recommendations Error:', error);
-    }
-    return generateMockRecommendations(count);
+    const res = await api.post('/api/ai/recommendations', { analysis, count });
+    if (res.data?.data?.recommendations) return res.data.data.recommendations;
+    throw new Error('No recommendations returned');
+  } catch {
+    return mockRecommendations(count);
   }
 };
 
 export const searchRealProperties = async (
   analysis: TripAnalysis,
-  count: number = 10
-): Promise<any[]> => {
-  try {
-    // For now, use AI-generated mock recommendations
-    return generateMockRecommendations(count);
-  } catch (error) {
-    console.error('Recommendation generation failed:', error);
-    return generateMockRecommendations(count);
-  }
-};
+  count = 10,
+): Promise<any[]> => generatePropertyRecommendations(analysis, count);
 
-function generateMockRecommendations(count: number): any[] {
-  const mockProperties = [
-    {
-      id: '1',
-      title: 'Luxury Beachfront Villa with Private Pool',
-      description: 'Stunning 4-bedroom villa with ocean views, private infinity pool, and daily maid service.',
-      location: 'Bali, Indonesia',
-      price: 450,
-      rating: 4.9,
-      amenities: ['Pool', 'Ocean View', 'Private Chef', 'Spa', 'WiFi'],
-      image: 'https://images.unsplash.com/photo-1613977257363-707ba9348227',
-      matchScore: 98,
-      source: 'airbnb'
-    },
-    {
-      id: '2',
-      title: 'Boutique Hotel in City Center',
-      description: 'Elegant hotel with rooftop bar, fitness center, and complimentary breakfast.',
-      location: 'Paris, France',
-      price: 280,
-      rating: 4.7,
-      amenities: ['Breakfast', 'Gym', 'Spa', 'Bar', 'Concierge'],
-      image: 'https://images.unsplash.com/photo-1566073771259-6a8506099945',
-      matchScore: 92,
-      source: 'booking'
-    },
-    // Add more mock properties...
-  ];
-  
-  return mockProperties.slice(0, count);
+function defaultAnalysis(): TripAnalysis {
+  return {
+    destination: 'Paris, France',
+    tripType: 'romantic',
+    duration: 7,
+    travelers: 2,
+    budget: { min: 150, max: 400, currency: 'USD' },
+    mustHave: ['WiFi', 'Central location'],
+    preferred: ['Breakfast included', 'City view'],
+    style: 'City exploration',
+  };
+}
+
+function mockRecommendations(count: number): any[] {
+  return [
+    { id: '1', title: 'Luxury Beachfront Villa', description: 'Stunning villa with ocean views and private pool.', location: 'Bali, Indonesia', price_per_night: 450, rating: 4.9, amenities: ['Pool', 'Ocean View', 'WiFi', 'Spa'], match_score: 98, source: 'airbnb' },
+    { id: '2', title: 'Boutique City Hotel', description: 'Elegant hotel with rooftop bar and complimentary breakfast.', location: 'Paris, France', price_per_night: 280, rating: 4.7, amenities: ['Breakfast', 'Gym', 'Bar', 'Concierge'], match_score: 92, source: 'booking' },
+    { id: '3', title: 'Mountain Cabin Retreat', description: 'Cozy cabin with fireplace and mountain views.', location: 'Swiss Alps', price_per_night: 180, rating: 4.8, amenities: ['Fireplace', 'Hiking', 'WiFi', 'Kitchen'], match_score: 88, source: 'vrbo' },
+    { id: '4', title: 'Urban Loft Apartment', description: 'Modern loft in the heart of the city.', location: 'New York, USA', price_per_night: 220, rating: 4.6, amenities: ['WiFi', 'Kitchen', 'Gym', 'Rooftop'], match_score: 85, source: 'airbnb' },
+    { id: '5', title: 'Seaside Resort & Spa', description: 'Full-service resort with private beach access.', location: 'Maldives', price_per_night: 650, rating: 5.0, amenities: ['Private Beach', 'Spa', 'Restaurant', 'Snorkeling'], match_score: 95, source: 'booking' },
+    { id: '6', title: 'Historic Villa Toscana', description: 'Charming Tuscan villa with vineyard views.', location: 'Tuscany, Italy', price_per_night: 320, rating: 4.8, amenities: ['Pool', 'Wine Tasting', 'Garden', 'WiFi'], match_score: 90, source: 'vrbo' },
+    { id: '7', title: 'Desert Glamping Experience', description: 'Luxury tent with all modern amenities in the desert.', location: 'Dubai, UAE', price_per_night: 380, rating: 4.7, amenities: ['Private Pool', 'Camel Rides', 'Stargazing', 'Butler'], match_score: 82, source: 'airbnb' },
+    { id: '8', title: 'Tropical Tree House', description: 'Unique treehouse surrounded by lush rainforest.', location: 'Costa Rica', price_per_night: 150, rating: 4.9, amenities: ['Jungle View', 'Pool', 'Wildlife Tours', 'WiFi'], match_score: 87, source: 'airbnb' },
+    { id: '9', title: 'Cliffside Santorini Suite', description: 'Iconic white-washed suite with caldera views.', location: 'Santorini, Greece', price_per_night: 520, rating: 4.9, amenities: ['Infinity Pool', 'Sea View', 'Breakfast', 'Spa'], match_score: 96, source: 'booking' },
+    { id: '10', title: 'Ryokan Traditional Inn', description: 'Authentic Japanese inn with onsen and kaiseki dinner.', location: 'Kyoto, Japan', price_per_night: 240, rating: 4.8, amenities: ['Hot Spring', 'Traditional Meals', 'Garden', 'Kimono'], match_score: 91, source: 'booking' },
+  ].slice(0, count);
 }

@@ -1,5 +1,6 @@
 import axios, { AxiosInstance, AxiosError } from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { apiRateLimiter } from './rateLimiter';
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'https://api.example.com';
 const TOKEN_KEY = 'auth_token';
@@ -20,12 +21,13 @@ interface ApiResponse<T = any> {
 class ApiClient {
   private instance: AxiosInstance;
   private isRefreshing = false;
-  private refreshSubscribers: ((token: string) => void)[] = [];
+  private refreshSubscribers: Array<{ resolve: (token: string) => void; reject: (err: any) => void }> = [];
+  public onSessionExpired: (() => void) | null = null;
 
   constructor() {
     this.instance = axios.create({
       baseURL: API_BASE_URL,
-      timeout: 30000,
+      timeout: 10000,
       headers: {
         'Content-Type': 'application/json',
       },
@@ -33,6 +35,10 @@ class ApiClient {
 
     this.instance.interceptors.request.use(
       async (config) => {
+        // ── Client-side rate limiting ──────────────────────────────────────────
+        // Throttle if the app is firing too many requests (e.g. rapid navigation).
+        await apiRateLimiter.throttle();
+
         try {
           const token = await AsyncStorage.getItem(TOKEN_KEY);
           if (token) {
@@ -67,11 +73,19 @@ class ApiClient {
                 refresh_token: refreshToken,
               });
 
-              const { token: newToken, refresh_token: newRefreshToken } = response.data;
+              // Backend wraps all responses as { success, data: { token, refresh_token, user } }
+              const payload = response.data?.data ?? response.data;
+              const newToken = payload?.token;
+              const newRefreshToken = payload?.refresh_token;
+
+              if (!newToken) throw new Error('No token in refresh response');
 
               await AsyncStorage.setItem(TOKEN_KEY, newToken);
               if (newRefreshToken) {
                 await AsyncStorage.setItem(REFRESH_TOKEN_KEY, newRefreshToken);
+              }
+              if (payload?.user) {
+                await AsyncStorage.setItem(USER_KEY, JSON.stringify(payload.user));
               }
 
               this.isRefreshing = false;
@@ -82,14 +96,19 @@ class ApiClient {
             } catch (refreshError) {
               this.isRefreshing = false;
               await this.clearAuthData();
+              this.onRefreshFailed(refreshError);
+              this.onSessionExpired?.();
               return Promise.reject(refreshError);
             }
           } else {
-            return new Promise((resolve) => {
-              this.addRefreshSubscriber((token: string) => {
-                originalRequest.headers.Authorization = `Bearer ${token}`;
-                resolve(this.instance(originalRequest));
-              });
+            return new Promise((resolve, reject) => {
+              this.addRefreshSubscriber(
+                (token: string) => {
+                  originalRequest.headers.Authorization = `Bearer ${token}`;
+                  resolve(this.instance(originalRequest));
+                },
+                (err: any) => reject(err)
+              );
             });
           }
         }
@@ -100,12 +119,17 @@ class ApiClient {
   }
 
   private onRefreshed(token: string) {
-    this.refreshSubscribers.forEach((callback) => callback(token));
+    this.refreshSubscribers.forEach(({ resolve }) => resolve(token));
     this.refreshSubscribers = [];
   }
 
-  private addRefreshSubscriber(callback: (token: string) => void) {
-    this.refreshSubscribers.push(callback);
+  private onRefreshFailed(error: any) {
+    this.refreshSubscribers.forEach(({ reject }) => reject(error));
+    this.refreshSubscribers = [];
+  }
+
+  private addRefreshSubscriber(resolve: (token: string) => void, reject: (err: any) => void) {
+    this.refreshSubscribers.push({ resolve, reject });
   }
 
   async get<T = any>(url: string, config?: any): Promise<ApiResponse<T>> {

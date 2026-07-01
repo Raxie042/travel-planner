@@ -22,23 +22,8 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isFeaturePassive, isFeatureActive } from '../lib/featureFlags';
 
-const OPENAI_KEY = process.env.EXPO_PUBLIC_OPENAI_API_KEY;
-const INVALID_KEY = !OPENAI_KEY || OPENAI_KEY.includes('sk-your-');
-let openai: any = null;
-
-try {
-  if (!INVALID_KEY) {
-    const OpenAI = require('openai').default || require('openai');
-    openai = new OpenAI({
-      apiKey: OPENAI_KEY,
-      dangerouslyAllowBrowser: true,
-    });
-  } else {
-    console.warn('OpenAI API key missing or placeholder; AI services will use fallbacks.');
-  }
-} catch (err) {
-  console.warn('OpenAI initialization failed:', err);
-}
+// OpenAI calls are handled by the backend — never call OpenAI from the frontend
+const openai: any = null;
 
 // ============================================================================
 // AI ROLE 1: INTENT PARSER (AUTHORITY)

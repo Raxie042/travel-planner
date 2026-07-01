@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, ScrollView } from 'react-native';
-import { supabase } from '../lib/supabase';
+import { AuthService } from '../services/authService';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function ConfirmEmailScreen({ navigation, route }: any) {
@@ -31,7 +31,7 @@ export default function ConfirmEmailScreen({ navigation, route }: any) {
 
   const handleCheckStatus = async () => {
     setLoading(true);
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await AuthService.getUser();
     
     if (user) {
       Alert.alert('Success', 'Email verified! You can now log in.');

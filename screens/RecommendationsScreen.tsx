@@ -1,436 +1,244 @@
 import React, { useState, useEffect } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  Image,
-  TouchableOpacity,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity,
   ActivityIndicator,
-  Dimensions,
 } from 'react-native';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
-import { AuthService } from '../services/authService';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import * as AIService from '../services/aiService';
-
-const { width } = Dimensions.get('window');
+import { api } from '../lib/api';
 
 export default function RecommendationsScreen({ route, navigation }: any) {
-  const { tripId, recommendations: initialRecs } = route.params || {};
+  const { tripId, recommendations: initialRecs, analysis } = route.params || {};
   const [recommendations, setRecommendations] = useState<any[]>(initialRecs || []);
+  const [trip, setTrip] = useState<any>(null);
   const [loading, setLoading] = useState(!initialRecs);
   const [selectedFilter, setSelectedFilter] = useState('all');
 
   useEffect(() => {
-    if (tripId && !initialRecs) {
-      fetchRecommendations();
-    }
+    if (tripId) loadTrip();
+    if (tripId && !initialRecs) fetchRecommendations();
   }, [tripId]);
 
+  const loadTrip = async () => {
+    const res = await api.get(`/api/trips/${tripId}`);
+    if (res.data?.data?.trip) setTrip(res.data.data.trip);
+  };
+
   const fetchRecommendations = async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-      // Use mock recommendations for now
-      const mockAnalysis = {
-        destination: 'Paris, France',
-        tripType: 'romantic' as const,
-        duration: 7,
-        travelers: 2,
-        budget: { min: 200, max: 400, currency: 'USD' },
-        mustHave: ['WiFi', 'Central location'],
-        preferred: ['Breakfast included'],
-        style: 'Luxury urban getaway'
+      const mockAnalysis = analysis || {
+        destination: trip?.destination || 'Unknown',
+        tripType: 'solo' as const,
+        duration: 5,
+        travelers: trip?.travelers || 2,
+        budget: { min: 100, max: trip?.budget || 400, currency: 'USD' },
+        mustHave: [],
+        preferred: [],
+        style: 'moderate',
       };
-      const recommendations = await AIService.generatePropertyRecommendations(mockAnalysis, 10);
-      setRecommendations(recommendations);
-    } catch (error) {
-      console.error('Error fetching recommendations:', error);
+      const recs = await AIService.generatePropertyRecommendations(mockAnalysis, 10);
+      setRecommendations(recs);
+    } catch (err) {
+      console.error(err);
     } finally {
       setLoading(false);
     }
   };
 
-  const filteredRecommendations = recommendations.filter(prop => {
+  const filteredRecs = recommendations.filter(p => {
     if (selectedFilter === 'all') return true;
-    if (selectedFilter === 'top') return prop.match_score > 90;
-    if (selectedFilter === 'affordable') return prop.price_per_night < 200;
-    if (selectedFilter === 'luxury') return prop.price_per_night > 300;
+    if (selectedFilter === 'top') return (p.match_score || 0) > 85;
+    if (selectedFilter === 'affordable') return p.price_per_night < 200;
+    if (selectedFilter === 'luxury') return p.price_per_night > 300;
     return true;
   });
 
-  const getSourceColor = (source: string) => {
-    const colors: any = {
-      airbnb: '#FF5A5F',
-      booking: '#003580',
-      vrbo: '#00A699',
-      hotel: '#666',
-    };
-    return colors[source] || '#0066CC';
+  const goToTrip = () => {
+    if (tripId) navigation.navigate('TripDetail', { tripId });
   };
-
-  const renderPropertyCard = (property: any) => (
-    <TouchableOpacity
-      key={property.id}
-      style={styles.propertyCard}
-      onPress={() => navigation.navigate('PropertyDetails', { property })}
-    >
-      <Image
-        source={{ uri: property.images?.[0] || 'https://images.unsplash.com/photo-1566073771259-6a8506099945' }}
-        style={styles.propertyImage}
-      />
-      <View style={styles.propertyBadge}>
-        <Text style={[styles.badgeText, { backgroundColor: getSourceColor(property.source) }]}>
-          {property.source?.toUpperCase()}
-        </Text>
-        <View style={styles.matchBadge}>
-          <Text style={styles.matchText}>{property.match_score}%</Text>
-        </View>
-      </View>
-      
-      <View style={styles.propertyContent}>
-        <Text style={styles.propertyTitle} numberOfLines={1}>
-          {property.title}
-        </Text>
-        <View style={styles.locationRow}>
-          <Ionicons name="location-outline" size={14} color="#666" />
-          <Text style={styles.propertyLocation} numberOfLines={1}>
-            {property.location}
-          </Text>
-        </View>
-        
-        <View style={styles.propertyDetails}>
-          <View style={styles.detailItem}>
-            <Text style={styles.detailLabel}>Price</Text>
-            <Text style={styles.price}>${property.price_per_night}/night</Text>
-          </View>
-          <View style={styles.detailItem}>
-            <Text style={styles.detailLabel}>Rating</Text>
-            <View style={styles.ratingContainer}>
-              <Ionicons name="star" size={14} color="#F4B400" />
-              <Text style={styles.rating}>{property.rating || '4.5'}</Text>
-            </View>
-          </View>
-        </View>
-
-        <View style={styles.amenities}>
-          {property.amenities?.slice(0, 3).map((amenity: string, index: number) => (
-            <View key={index} style={styles.amenity}>
-              <Text style={styles.amenityText}>{amenity}</Text>
-            </View>
-          ))}
-          {property.amenities?.length > 3 && (
-            <View style={styles.amenity}>
-              <Text style={styles.amenityText}>+{property.amenities.length - 3}</Text>
-            </View>
-          )}
-        </View>
-
-        <TouchableOpacity style={styles.viewButton}>
-          <Text style={styles.viewButtonText}>View Details</Text>
-        </TouchableOpacity>
-      </View>
-    </TouchableOpacity>
-  );
 
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#FF5A5F" />
+        <ActivityIndicator size="large" color="#0066CC" />
         <Text style={styles.loadingText}>Finding perfect stays...</Text>
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container}>
+      {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-          <Ionicons name="chevron-back" size={18} color="#0066CC" />
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+          <Ionicons name="chevron-back" size={20} color="#0066CC" />
           <Text style={styles.backText}>Back</Text>
         </TouchableOpacity>
         <View style={styles.headerTitleRow}>
-          <MaterialIcons name="auto-awesome" size={22} color="#1a1a1a" />
+          <MaterialIcons name="auto-awesome" size={20} color="#1E293B" />
           <Text style={styles.headerTitle}>AI Recommendations</Text>
         </View>
-        <Text style={styles.headerSubtitle}>Sorted by match score</Text>
+        {tripId && (
+          <TouchableOpacity onPress={goToTrip} style={styles.viewTripBtn}>
+            <Text style={styles.viewTripText}>View Trip</Text>
+            <Ionicons name="arrow-forward" size={14} color="#0066CC" />
+          </TouchableOpacity>
+        )}
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.filterScroll}
-      >
-        <TouchableOpacity
-          style={[styles.filter, selectedFilter === 'all' && styles.filterActive]}
-          onPress={() => setSelectedFilter('all')}
-        >
-          <Text style={[styles.filterText, selectedFilter === 'all' && styles.filterTextActive]}>
-            All ({recommendations.length})
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.filter, selectedFilter === 'top' && styles.filterActive]}
-          onPress={() => setSelectedFilter('top')}
-        >
-          <View style={styles.filterContent}>
-            <Ionicons name="star" size={14} color={selectedFilter === 'top' ? 'white' : '#333'} />
-            <Text style={[styles.filterText, selectedFilter === 'top' && styles.filterTextActive]}>
-              Top Picks
+      {trip && (
+        <View style={styles.tripBanner}>
+          <Ionicons name="location" size={14} color="#0066CC" />
+          <Text style={styles.tripBannerText}>{trip.destination} · {trip.travelers || 1} traveler{(trip.travelers || 1) > 1 ? 's' : ''}</Text>
+        </View>
+      )}
+
+      {/* Filters */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll} contentContainerStyle={styles.filterContent}>
+        {[
+          { key: 'all', label: `All (${recommendations.length})` },
+          { key: 'top', label: 'Top Picks', icon: 'star' },
+          { key: 'affordable', label: 'Affordable' },
+          { key: 'luxury', label: 'Luxury' },
+        ].map(f => (
+          <TouchableOpacity
+            key={f.key}
+            style={[styles.filter, selectedFilter === f.key && styles.filterActive]}
+            onPress={() => setSelectedFilter(f.key)}
+          >
+            <Text style={[styles.filterText, selectedFilter === f.key && styles.filterTextActive]}>
+              {f.label}
             </Text>
-          </View>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.filter, selectedFilter === 'affordable' && styles.filterActive]}
-          onPress={() => setSelectedFilter('affordable')}
-        >
-          <View style={styles.filterContent}>
-            <Ionicons name="cash-outline" size={14} color={selectedFilter === 'affordable' ? 'white' : '#333'} />
-            <Text style={[styles.filterText, selectedFilter === 'affordable' && styles.filterTextActive]}>
-              Affordable
-            </Text>
-          </View>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.filter, selectedFilter === 'luxury' && styles.filterActive]}
-          onPress={() => setSelectedFilter('luxury')}
-        >
-          <View style={styles.filterContent}>
-            <Ionicons name="diamond-outline" size={14} color={selectedFilter === 'luxury' ? 'white' : '#333'} />
-            <Text style={[styles.filterText, selectedFilter === 'luxury' && styles.filterTextActive]}>
-              Luxury
-            </Text>
-          </View>
-        </TouchableOpacity>
+          </TouchableOpacity>
+        ))}
       </ScrollView>
 
-      <ScrollView style={styles.propertiesScroll} showsVerticalScrollIndicator={false}>
-        {filteredRecommendations.length > 0 ? (
-          filteredRecommendations.map(renderPropertyCard)
-        ) : (
+      {/* Cards */}
+      <ScrollView style={styles.list} showsVerticalScrollIndicator={false}>
+        {filteredRecs.length > 0 ? filteredRecs.map((property: any, idx: number) => (
+          <View key={property.id || idx} style={styles.card}>
+            {/* Score Badge */}
+            {property.match_score && (
+              <View style={styles.scoreBadge}>
+                <Text style={styles.scoreText}>{property.match_score}% match</Text>
+              </View>
+            )}
+
+            {/* Source */}
+            {property.source && (
+              <View style={[styles.sourceBadge, { backgroundColor: getSourceColor(property.source) }]}>
+                <Text style={styles.sourceText}>{property.source.toUpperCase()}</Text>
+              </View>
+            )}
+
+            <View style={styles.cardBody}>
+              <Text style={styles.propertyTitle} numberOfLines={2}>{property.title}</Text>
+              <View style={styles.locationRow}>
+                <Ionicons name="location-outline" size={13} color="#64748B" />
+                <Text style={styles.locationText} numberOfLines={1}>{property.location}</Text>
+              </View>
+
+              <View style={styles.detailsRow}>
+                <View>
+                  <Text style={styles.detailLabel}>Price</Text>
+                  <Text style={styles.price}>${property.price_per_night}<Text style={styles.perNight}>/night</Text></Text>
+                </View>
+                <View style={styles.ratingWrap}>
+                  <Ionicons name="star" size={14} color="#F4B400" />
+                  <Text style={styles.rating}>{property.rating || '4.5'}</Text>
+                </View>
+              </View>
+
+              {property.amenities?.length > 0 && (
+                <View style={styles.amenities}>
+                  {property.amenities.slice(0, 4).map((a: string, i: number) => (
+                    <View key={i} style={styles.amenity}>
+                      <Text style={styles.amenityText}>{a}</Text>
+                    </View>
+                  ))}
+                  {property.amenities.length > 4 && (
+                    <View style={styles.amenity}>
+                      <Text style={styles.amenityText}>+{property.amenities.length - 4}</Text>
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {property.description && (
+                <Text style={styles.desc} numberOfLines={2}>{property.description}</Text>
+              )}
+
+              <TouchableOpacity
+                style={styles.viewBtn}
+                onPress={() => navigation.navigate('PropertyDetails', { property })}
+              >
+                <Text style={styles.viewBtnText}>View Details</Text>
+                <Ionicons name="arrow-forward" size={14} color="white" />
+              </TouchableOpacity>
+            </View>
+          </View>
+        )) : (
           <View style={styles.emptyState}>
-            <Ionicons name="home-outline" size={32} color="#1a1a1a" style={styles.emptyIcon} />
-            <Text style={styles.emptyTitle}>No properties found</Text>
-            <Text style={styles.emptyText}>Try changing your filters</Text>
+            <Ionicons name="search-outline" size={40} color="#CBD5E1" />
+            <Text style={styles.emptyTitle}>No results for this filter</Text>
+            <Text style={styles.emptyText}>Try "All" to see everything</Text>
           </View>
         )}
+        <View style={{ height: 40 }} />
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 
+function getSourceColor(source: string) {
+  const map: Record<string, string> = { airbnb: '#FF5A5F', booking: '#003580', vrbo: '#00A699' };
+  return map[source] || '#0066CC';
+}
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f8f9fa',
-  },
-  center: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingText: {
-    marginTop: 20,
-    fontSize: 16,
-    color: '#666',
-  },
-  header: {
-    paddingTop: 60,
-    paddingHorizontal: 20,
-    paddingBottom: 20,
-    backgroundColor: 'white',
-  },
-  backButton: {
-    marginBottom: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  backText: {
-    fontSize: 16,
-    color: '#0066CC',
-  },
-  headerTitle: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#1a1a1a',
-  },
-  headerTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  headerSubtitle: {
-    fontSize: 16,
-    color: '#666',
-    marginTop: 5,
-  },
-  filterScroll: {
-    paddingHorizontal: 20,
-    marginVertical: 10,
-  },
-  filter: {
-    paddingHorizontal: 20,
-    paddingVertical: 4,
-    borderRadius: 20,
-    backgroundColor: '#f0f0f0',
-    marginRight: 10,
-  },
-  filterActive: {
-    backgroundColor: '#0066CC',
-  },
-  filterText: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#666',
-  },
-  filterTextActive: {
-    color: 'white',
-  },
-  filterContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  propertiesScroll: {
-    flex: 1,
-    paddingHorizontal: 20,
-  },
-  propertyCard: {
-    backgroundColor: 'white',
-    borderRadius: 16,
-    marginBottom: 20,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 5,
-  },
-  propertyImage: {
-    width: '100%',
-    height: 160,
-  },
-  propertyBadge: {
-    position: 'absolute',
-    top: 10,
-    left: 10,
-    right: 10,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  badgeText: {
-    color: 'white',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 5,
-    fontSize: 12,
-    fontWeight: 'bold',
-  },
-  matchBadge: {
-    backgroundColor: '#4CAF50',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 5,
-  },
-  matchText: {
-    color: 'white',
-    fontWeight: 'bold',
-    fontSize: 12,
-  },
-  propertyContent: {
-    padding: 15,
-  },
-  propertyTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 5,
-    color: '#1a1a1a',
-  },
-  propertyLocation: {
-    fontSize: 14,
-    color: '#666',
-    marginBottom: 15,
-  },
-  locationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  propertyDetails: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 15,
-  },
-  detailItem: {
-    flex: 1,
-  },
-  detailLabel: {
-    fontSize: 12,
-    color: '#999',
-    marginBottom: 2,
-  },
-  price: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#FF5A5F',
-  },
-  ratingContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  star: {
-    marginRight: 4,
-  },
-  rating: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-  },
-  amenities: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginBottom: 20,
-  },
-  amenity: {
-    backgroundColor: '#f0f0f0',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 15,
-    marginRight: 8,
-    marginBottom: 8,
-  },
-  amenityText: {
-    fontSize: 12,
-    color: '#333',
-  },
-  viewButton: {
-    backgroundColor: '#0066CC',
-    paddingVertical: 12,
-    borderRadius: 10,
-    alignItems: 'center',
-  },
-  viewButtonText: {
-    color: 'white',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  emptyState: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 40,
-  },
-  emptyIcon: {
-    marginBottom: 20,
-  },
-  emptyTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginBottom: 10,
-    color: '#333',
-  },
-  emptyText: {
-    fontSize: 16,
-    color: '#666',
-    textAlign: 'center',
-  },
+  container: { flex: 1, backgroundColor: '#F8FAFC' },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F8FAFC' },
+  loadingText: { marginTop: 16, fontSize: 15, color: '#64748B' },
+  header: { backgroundColor: 'white', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
+  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 10 },
+  backText: { fontSize: 15, color: '#0066CC' },
+  headerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerTitle: { fontSize: 22, fontWeight: 'bold', color: '#1E293B' },
+  viewTripBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 8, alignSelf: 'flex-start' },
+  viewTripText: { fontSize: 14, color: '#0066CC', fontWeight: '500' },
+  tripBanner: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#EFF6FF', paddingHorizontal: 16, paddingVertical: 10 },
+  tripBannerText: { fontSize: 13, color: '#0066CC', fontWeight: '500' },
+  filterScroll: { maxHeight: 52, backgroundColor: 'white', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
+  filterContent: { paddingHorizontal: 16, paddingVertical: 10, gap: 8, flexDirection: 'row' },
+  filter: { paddingHorizontal: 16, paddingVertical: 6, borderRadius: 20, backgroundColor: '#F1F5F9' },
+  filterActive: { backgroundColor: '#0066CC' },
+  filterText: { fontSize: 13, fontWeight: '500', color: '#475569' },
+  filterTextActive: { color: 'white' },
+  list: { flex: 1, padding: 16 },
+  card: { backgroundColor: 'white', borderRadius: 16, marginBottom: 16, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 8, elevation: 3, overflow: 'hidden' },
+  scoreBadge: { position: 'absolute', top: 12, right: 12, backgroundColor: '#10B981', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, zIndex: 1 },
+  scoreText: { color: 'white', fontSize: 11, fontWeight: 'bold' },
+  sourceBadge: { position: 'absolute', top: 12, left: 12, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 5, zIndex: 1 },
+  sourceText: { color: 'white', fontSize: 11, fontWeight: 'bold' },
+  cardBody: { padding: 16 },
+  propertyTitle: { fontSize: 17, fontWeight: 'bold', color: '#1E293B', marginBottom: 6, marginTop: 8 },
+  locationRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 14 },
+  locationText: { fontSize: 13, color: '#64748B' },
+  detailsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 14 },
+  detailLabel: { fontSize: 11, color: '#94A3B8', marginBottom: 2 },
+  price: { fontSize: 22, fontWeight: 'bold', color: '#0066CC' },
+  perNight: { fontSize: 13, fontWeight: 'normal', color: '#64748B' },
+  ratingWrap: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  rating: { fontSize: 16, fontWeight: '600', color: '#1E293B' },
+  amenities: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
+  amenity: { backgroundColor: '#F1F5F9', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20 },
+  amenityText: { fontSize: 11, color: '#475569' },
+  desc: { fontSize: 13, color: '#64748B', lineHeight: 18, marginBottom: 14 },
+  viewBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#0066CC', paddingVertical: 13, borderRadius: 12 },
+  viewBtnText: { color: 'white', fontSize: 15, fontWeight: 'bold' },
+  emptyState: { alignItems: 'center', padding: 48 },
+  emptyTitle: { fontSize: 17, fontWeight: '600', color: '#94A3B8', marginTop: 16, marginBottom: 6 },
+  emptyText: { fontSize: 13, color: '#CBD5E1' },
 });

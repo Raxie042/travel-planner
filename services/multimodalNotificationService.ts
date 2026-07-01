@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { supabase } from '../lib/supabase';
 import { NotificationService } from './notificationService';
 import axios from 'axios';

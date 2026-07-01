@@ -1,14 +1,20 @@
-# Travel Planner - Production Ready App
+# Travel Planner - Expo App
 
-A full-stack travel planning application with real AI recommendations, smart pricing, booking management, and personalized notifications.
+A feature-rich React Native + Expo travel planning application with AI-driven recommendations, booking utilities, notifications, and personalization.
 
 ## Features
 
 ### AI-Powered
-- **GPT-3.5 Recommendations** - Personalized travel suggestions based on destination, dates, and interests
+- **AI Recommendations** - Personalized travel suggestions based on destination, dates, and interests
 - **Sentiment Analysis** - Emotion detection from user feedback
 - **Smart Pricing** - Predictive price forecasting with booking recommendations
 - **Intelligent Notifications** - Context-aware, personalized alerts respecting user preferences
+
+### Experience Modules
+- 40+ dedicated travel screens (flights, lounges, insurance, visa info, phrasebook, eSIM, journaling, and more)
+- Enhanced onboarding and profile flows
+- Trip planning, checklists, history, and booking checkout experiences
+- Reusable animated UI components and richer theming utilities
 
 ### Booking Management
 - Create and manage multiple trips
@@ -39,10 +45,10 @@ A full-stack travel planning application with real AI recommendations, smart pri
 
 ```
 Frontend (React Native + Expo)
-    ↓
-Backend API (Express.js + TypeScript)
-    ↓
-Supabase PostgreSQL
+   ↓
+Service Layer (API + AI + Notifications)
+   ↓
+Supabase
     ├── Auth
     ├── Profiles
     ├── Trips
@@ -50,10 +56,9 @@ Supabase PostgreSQL
     └── Notification Settings
     ↓
 External APIs
-├── OpenAI GPT-3.5
-├── Stripe
-├── Amadeus (flights)
-└── Twilio (SMS)
+├── OpenAI
+├── Stripe SDKs
+└── Travel / utility providers (configured per feature)
 ```
 
 ---
@@ -73,14 +78,11 @@ External APIs
    ```bash
    cd travel-planner
    npm install
-   cd ../travel-planner-backend
-   npm install
    ```
 
-2. **Create environment files**
+2. **Create environment file**
    ```bash
-   cp travel-planner/.env.example travel-planner/.env
-   cp travel-planner-backend/.env.example travel-planner-backend/.env
+   cp .env.example .env
    ```
 
 3. **Get credentials**
@@ -88,26 +90,18 @@ External APIs
    - OpenAI: https://platform.openai.com
    - Stripe: https://stripe.com
 
-4. **Deploy database schema**
+4. **Deploy database schema (if needed)**
    - Go to Supabase SQL Editor
    - Copy entire `supabase/schema.sql`
    - Paste and execute
 
-5. **Update .env files**
+5. **Update .env file**
    - Add Supabase URL and keys
    - Add OpenAI API key
    - Add Stripe keys
-   - Add JWT secret
 
 6. **Start the app**
    ```bash
-   # Terminal 1 - Backend
-   cd travel-planner-backend
-   npm run build && npm start
-   # Should show: Server running on http://localhost:3000
-
-   # Terminal 2 - Frontend
-   cd travel-planner
    npm start
    # Scan QR code with Expo Go
    ```
@@ -119,29 +113,18 @@ External APIs
 - [Installation Guide](./INSTALLATION_GUIDE.md) - Detailed setup instructions
 - [Real Implementation Summary](./REAL_IMPLEMENTATION_SUMMARY.md) - What's been upgraded
 - [Supabase Schema](./supabase/schema.sql) - Database structure
-- [API Routes](./travel-planner-backend/src/routes/) - Backend endpoints
+- [Architecture](./ARCHITECTURE.md) - Frontend and services design notes
 
 ---
 
 ## Environment Variables
 
-### Frontend (`travel-planner/.env`)
+### Frontend (`.env`)
 ```env
 EXPO_PUBLIC_SUPABASE_URL=your_url
 EXPO_PUBLIC_SUPABASE_ANON_KEY=your_key
 EXPO_PUBLIC_OPENAI_API_KEY=sk_...
-EXPO_PUBLIC_API_URL=http://localhost:3000
 EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
-```
-
-### Backend (`travel-planner-backend/.env`)
-```env
-PORT=3000
-NODE_ENV=development
-SUPABASE_URL=your_url
-SUPABASE_SERVICE_KEY=your_service_key
-JWT_SECRET=your_secret
-STRIPE_SECRET_KEY=sk_test_...
 ```
 
 ---
@@ -294,16 +277,16 @@ const prices = await PriceAlertService.checkFlightPrices(
 
 ## Troubleshooting
 
-### Backend won't start
+### App won't start
 ```bash
 # Check Node version
 node --version  # Should be 16+
 
-# Check if port 3000 is in use
-lsof -i :3000
+# Install dependencies
+npm install
 
-# Rebuild
-npm run build
+# Start Expo
+npm start
 ```
 
 ### Supabase connection error
@@ -319,7 +302,7 @@ npm run build
 ### OpenAI API errors
 - Verify API key is valid
 - Check API usage quota
-- Ensure key has access to gpt-3.5-turbo model
+- Ensure the key has access to the configured model
 
 ---
 
@@ -372,16 +355,13 @@ Contributions welcome! Please follow:
 
 ## What's New
 
-**v1.0.0 - Full Real Implementation**
-- Real OpenAI integration for recommendations
-- Supabase PostgreSQL database with RLS
-- Stripe payment processing
-- Smart price tracking and alerts
-- Booking deadline management
-- Personalized notifications
-- Full REST API backend
-- Production-ready security
+**Latest update - Expanded app experience**
+- Added a large suite of new feature screens across discovery, booking, documents, safety, and utilities
+- Introduced reusable animated UI components and enhanced interaction patterns
+- Added supporting utilities for caching, image handling, rate limiting, and typography
+- Extended navigation and service orchestration for smarter notifications and AI workflows
+- Updated Supabase edge function integrations and project configuration for deployment readiness
 
 ---
 
-Built with love using React Native, Express.js, and Supabase
+Built with React Native, Expo, and Supabase
